@@ -10,6 +10,7 @@ import com.example.project.enums.CommentReactions;
 import com.example.project.exceptions.*;
 import com.example.project.interfaces.CommentCrudService;
 import com.example.project.repository.CommentRepository;
+import kotlin.collections.EmptyList;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -18,9 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @Slf4j
@@ -140,11 +139,15 @@ public class CommentServiceImpl implements CommentCrudService {
         validateAndGetPostId(postId);
 
         List<Comment> existedComments = commentRepository.findByPostIdAndParentCommentIsNullOrderByCreatedAtAsc(postId);
-
-        if (existedComments.isEmpty()) {
-            log.warn("Комментарии для поста с ID: {} не найдены", postId);
+        if (existedComments == null){
+            log.error("Ошибка при получении комментариев для поста с ID: {}. Результат запроса null", postId);
             throw new CommentByPostNotFoundException("Комментарии для данного поста не найдены");
         }
+        if (existedComments.isEmpty() ) {
+            log.warn("Комментарии для поста с ID: {} не найдены", postId);
+            return Collections.emptyList();
+        }
+
 
         log.info("Комментарии для поста с ID: {} успешно получены", postId);
         return existedComments;

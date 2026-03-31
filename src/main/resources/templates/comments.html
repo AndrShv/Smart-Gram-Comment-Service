@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Комментарии — SmartGram</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" th:href="@{/css/comments.css}">
+</head>
+<body>
+
+<div class="space-background">
+    <div class="stars"></div><div class="stars2"></div><div class="stars3"></div>
+</div>
+<div class="aurora">
+    <div class="aurora-blob"></div><div class="aurora-blob"></div><div class="aurora-blob"></div>
+</div>
+
+<!-- TOP BAR -->
+<header class="top-bar">
+    <div class="top-bar-content">
+        <button class="icon-btn" onclick="history.back()">
+            <i class="fas fa-arrow-left"></i>
+        </button>
+        <h1 class="page-title">Комментарии</h1>
+    </div>
+</header>
+
+<!-- MAIN -->
+<main class="main-content">
+
+    <!-- POST PREVIEW -->
+    <div class="post-preview" id="postPreview">
+        <div class="post-header">
+            <img class="post-avatar" id="postAvatar" src="/images/default-avatar.png" alt="">
+            <div>
+                <div class="post-author-name" id="postAuthor">Загрузка...</div>
+                <div class="post-time" id="postTime"></div>
+            </div>
+        </div>
+        <img class="post-image" id="postImage" src="" alt="" style="display:none">
+        <div class="post-description" id="postDescription"></div>
+        <div class="post-stats">
+            <span><i class="fas fa-heart"></i> <span id="postLikes">0</span></span>
+            <span><i class="fas fa-comment"></i> <span id="postComments">0</span></span>
+        </div>
+    </div>
+
+    <!-- COMMENTS LIST -->
+    <div class="comments-section">
+        <div class="comments-header">
+            <h2>Комментарии</h2>
+            <span class="comments-count" id="commentsCount">0</span>
+        </div>
+        <div class="comments-list" id="commentsList">
+            <div class="loading-comments">
+                <div class="loader-dots"><div class="loader-dot"></div><div class="loader-dot"></div><div class="loader-dot"></div></div>
+                Загружаем комментарии…
+            </div>
+        </div>
+    </div>
+
+    <!-- COMMENT INPUT -->
+    <div class="comment-input-wrapper">
+        <textarea
+                class="comment-input"
+                id="commentInput"
+                placeholder="Написать комментарий..."
+                rows="1"></textarea>
+        <button class="send-btn" id="sendBtn">
+            <i class="fas fa-paper-plane"></i>
+        </button>
+    </div>
+
+</main>
+
+<script>
+    document.addEventListener('DOMContentLoaded', async function() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const postId = urlParams.get('postId') || window.location.pathname.split('/').pop();
+
+        let myUserId = null;
+
+        // AUTH
+        try {
+            const res = await fetch('/api/auth/me', { credentials: 'include' });
+            if (res.ok) {
+                const me = await res.json();
+                myUserId = me.id || me.userId;
+            }
+        } catch { window.location.href = '/auth/login'; return; }
+
+        // LOAD POST & COMMENTS
+        await Promise.all([loadPost(postId), loadComments(postId)]);
+
+        // SEND COMMENT
+        document.getElementById('sendBtn').addEventListener('click', sendComment);
+        document.getElementById('commentInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendComment();
+            }
+        });
+
+        async function loadPost(id) {
+            try {
+                const res = await fetch(`/api/posts/${id}`, { credentials: 'include' });
+                if (!res.ok) throw new Error();
+                const post = await res.json();
+
+                const profile = await getProfile(post.userId);
+
+                document.getElementById('postAvatar').src = profile?.avatarUrl || '/images/default-avatar.png';
+                document.getElementById('postAuthor').textContent = `${profile?.name || '?'} ${profile?.surname || ''}`;
+                document.getElementById('postTime').textContent = formatTime(post.createdAt);
+                document.getElementById('postDescription').textContent = post.description || '';
+                document.getElementById('postLikes').textContent = post.reactionsCount || 0;
+                document.getElementById('postComments').textContent = post.commentsCount || 0;
+
+                if (post.photoUrl) {
+                    document.getElementById('postImage').src = post.photoUrl;
+                    document.getElementById('postImage').style.display = '';
+                }
+            } catch (e) {
+                console.error('Ошибка загрузки поста:', e);
+            }
+        }
+
+        async function loadComments(postId) {
+            try {
+                const res = await fetch(`/api/comments/post/${postId}`, { credentials: 'include' });
+                if (!res.ok) {
+                    document.getElementById('commentsList').innerHTML =
+                        '<div class="empty-state"><i class="fas fa-comment"></i><p>Комментариев пока нет</p></div>';
+                    return;
+                }
+
+                const comments = await res.json();
+                document.getElementById('commentsCount').textContent = comments.length;
+                await renderComments(comments);
+            } catch (e) {
+                console.error('Ошибка загрузки комментариев:', e);
+                document.getElementById('commentsList').innerHTML =
+                    '<div class="empty-state"><i class="fas fa-comment"></i><p>Ошибка загрузки комментариев</p></div>';
+            }
+        }
+
+        async function renderComments(comments) {
+            const list = document.getElementById('commentsList');
+            list.innerHTML = '';
+
+            if (!comments.length) {
+                list.innerHTML = '<div class="empty-state"><i class="fas fa-comment"></i><p>Комментариев пока нет</p></div>';
+                return;
+            }
+
+            for (const comment of comments) {
+                const profile = await getProfile(comment.userId);
+                const item = createCommentElement(comment, profile);
+                list.appendChild(item);
+            }
+        }
+
+        function createCommentElement(comment, profile) {
+            const div = document.createElement('div');
+            div.className = 'comment-item';
+            div.dataset.commentId = comment.id;
+
+            const isOwn = String(comment.userId) === String(myUserId);
+
+            div.innerHTML = `
+            <img class="comment-avatar"
+                 src="${profile?.avatarUrl || '/images/default-avatar.png'}"
+                 alt="${profile?.name || '?'}"
+                 onerror="this.src='/images/default-avatar.png'">
+            <div class="comment-content">
+                <div class="comment-header">
+                    <span class="comment-author">${profile?.name || '?'} ${profile?.surname || ''}</span>
+                    <span class="comment-time">${formatTime(comment.createdAt)}</span>
+                </div>
+                <div class="comment-text">${escapeHtml(comment.text)}</div>
+                <div class="comment-actions">
+                    <button class="comment-action-btn like-btn" data-comment-id="${comment.id}">
+                        <i class="fas fa-heart"></i>
+                        <span>${comment.reactionsCount || 0}</span>
+                    </button>
+                    <button class="comment-action-btn reply-btn" data-comment-id="${comment.id}">
+                        <i class="fas fa-reply"></i> Ответить
+                    </button>
+                    ${isOwn ? `<button class="comment-action-btn delete-btn" data-comment-id="${comment.id}">
+                        <i class="fas fa-trash"></i>
+                    </button>` : ''}
+                </div>
+                ${comment.replies && comment.replies.length ? `
+                    <div class="replies-list">
+                        ${comment.replies.map(reply => createReplyHTML(reply)).join('')}
+                    </div>
+                ` : ''}
+            </div>
+        `;
+
+            // LIKE
+            div.querySelector('.like-btn').addEventListener('click', async function() {
+                try {
+                    await fetch(`/api/comments/${comment.id}/react?userId=${myUserId}&reaction=LIKE`, {
+                        method: 'POST',
+                        credentials: 'include'
+                    });
+                    const count = this.querySelector('span');
+                    count.textContent = parseInt(count.textContent) + 1;
+                    this.classList.add('liked');
+                } catch (e) {
+                    console.error('Ошибка реакции:', e);
+                }
+            });
+
+            // DELETE
+            const deleteBtn = div.querySelector('.delete-btn');
+            if (deleteBtn) {
+                deleteBtn.addEventListener('click', async function() {
+                    if (!confirm('Удалить комментарий?')) return;
+                    try {
+                        await fetch(`/api/comments/${comment.id}`, {
+                            method: 'DELETE',
+                            credentials: 'include'
+                        });
+                        div.remove();
+                        updateCommentsCount(-1);
+                    } catch (e) {
+                        console.error('Ошибка удаления:', e);
+                    }
+                });
+            }
+
+            return div;
+        }
+
+        function createReplyHTML(reply) {
+            return `
+            <div class="reply-item">
+                <img class="reply-avatar" src="/images/default-avatar.png" alt="">
+                <div class="reply-content">
+                    <span class="reply-author">Пользователь</span>
+                    <div class="reply-text">${escapeHtml(reply.text)}</div>
+                </div>
+            </div>
+        `;
+        }
+
+        async function sendComment() {
+            const input = document.getElementById('commentInput');
+            const text = input.value.trim();
+
+            if (!text) return;
+
+            try {
+                const res = await fetch('/api/comments', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        text: text,
+                        postId: postId
+                    })
+                });
+
+                if (res.ok) {
+                    input.value = '';
+                    await loadComments(postId);
+                    updateCommentsCount(1);
+                }
+            } catch (e) {
+                console.error('Ошибка отправки комментария:', e);
+                alert('Не удалось отправить комментарий');
+            }
+        }
+
+        function updateCommentsCount(delta) {
+            const countEl = document.getElementById('commentsCount');
+            const postCountEl = document.getElementById('postComments');
+
+            const newCount = Math.max(0, parseInt(countEl.textContent) + delta);
+            countEl.textContent = newCount;
+            postCountEl.textContent = newCount;
+        }
+
+        async function getProfile(userId) {
+            try {
+                const res = await fetch(`/api/profiles/user/${userId}`, { credentials: 'include' });
+                return res.ok ? await res.json() : null;
+            } catch {
+                return null;
+            }
+        }
+
+        function formatTime(ts) {
+            if (!ts) return '';
+            const d = Math.floor((Date.now() - new Date(ts)) / 1000);
+            if (d < 60) return 'только что';
+            if (d < 3600) return Math.floor(d / 60) + ' мин';
+            if (d < 86400) return Math.floor(d / 3600) + ' ч';
+            return Math.floor(d / 86400) + ' д';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    });
+</script>
+</body>
+</html>

@@ -38,10 +38,13 @@ public class SecurityConfig {
                                 "/webjars/**",
                                 "/favicon.ico"
                         ).permitAll()
+                        .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/proxy/**", "/api/profiles/*/avatar").permitAll()                        .requestMatchers(HttpMethod.GET, "/api/profiles/*/avatar").permitAll()
                         .requestMatchers("/api/stories/all").authenticated()
                         .requestMatchers("/stories/create").authenticated()
                         .requestMatchers("/posts/create").authenticated()
+                        .requestMatchers("/api/comments/post/**").permitAll()
+                        .requestMatchers("/api/profiles/user/**").permitAll()
                         .requestMatchers(HttpMethod.DELETE, "/api/stories/**").authenticated()
                         .anyRequest().authenticated()
                 );
