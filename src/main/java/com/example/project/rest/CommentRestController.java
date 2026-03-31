@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/comments")
@@ -61,18 +62,18 @@ public class CommentRestController {
     }
 
     @GetMapping("/post/{postId}")
-    @Operation(summary = "Получить все комментарии к посту")
     public ResponseEntity<List<CommentDTO>> getCommentsByPost(@PathVariable UUID postId) {
-        log.info("REST: получение комментариев для поста с ID: {}", postId);
         List<Comment> comments = commentService.getCommentsByPost(postId);
-        return ResponseEntity.ok(comments.stream().map(commentMapper::toDto).toList());
+        List<CommentDTO> dtoList = comments.stream()
+                .map(commentMapper::toDto)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(dtoList);
     }
 
     @GetMapping("/user/{postId}")
     @Operation(summary = "Получить комментарии пользователя к посту")
-    public ResponseEntity<List<CommentDTO>> getCommentsByUser(@PathVariable UUID postId) {
-        log.info("REST: получение комментариев пользователя для поста с ID: {}", postId);
-        List<Comment> comments = commentService.getCommentsByUser(postId);
+    public ResponseEntity<List<CommentDTO>> getCommentsByUser(@PathVariable UUID userId) {
+        List<Comment> comments = commentService.getCommentsByUser(userId);
         return ResponseEntity.ok(comments.stream().map(commentMapper::toDto).toList());
     }
 
